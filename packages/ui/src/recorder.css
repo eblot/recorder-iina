@@ -417,3 +417,49 @@ input:focus-visible + span {
     transition-duration: 0.01ms !important;
   }
 }
+
+.option-row--static {
+  cursor: default;
+}
+
+.select-control {
+  flex: 0 0 auto;
+  min-width: 122px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--onyx-deep);
+  font-size: 11px;
+}
+
+.select-control:disabled {
+  opacity: 0.45;
+}
+
+.segmented {
+  display: inline-flex;
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.segmented button {
+  padding: 5px 9px;
+  border: 0;
+  color: var(--muted);
+  background: transparent;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.segmented button[aria-pressed='true'] {
+  color: var(--onyx);
+  background: var(--ink);
+}
+
+.segmented button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

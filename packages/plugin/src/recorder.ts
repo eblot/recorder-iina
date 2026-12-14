@@ -7,7 +7,7 @@ import {
   createAvailableClipOutputPath,
   createFfmpegArguments,
   isLocalSourcePath,
-  isValidClipRange,
+  isProcessVideoClipPayload,
   resolveFfmpegPath,
 } from './ffmpeg';
 
@@ -22,19 +22,6 @@ function postToSidebar<Name extends keyof PluginToWebviewMessages>(
   payload: PluginToWebviewMessages[Name],
 ): void {
   sidebar.postMessage(name, payload);
-}
-
-function isProcessVideoClipPayload(value: unknown): value is ProcessVideoClipPayload {
-  if (typeof value !== 'object' || value === null) return false;
-  const payload = value as Partial<ProcessVideoClipPayload>;
-
-  return (
-    typeof payload.startPos === 'string' &&
-    typeof payload.endPos === 'string' &&
-    isValidClipRange(payload.startPos, payload.endPos) &&
-    typeof payload.hwaccel === 'boolean' &&
-    typeof payload.verticalCrop === 'boolean'
-  );
 }
 
 function escapeHtml(value: string): string {
@@ -112,14 +99,7 @@ async function processVideoClip(
   const outputPath = createAvailableClipOutputPath(sourcePath, filename, (path) =>
     api.utils.fileInPath(path),
   );
-  const args = createFfmpegArguments({
-    sourcePath,
-    startPosition: request.startPos,
-    endPosition: request.endPos,
-    hardwareAcceleration: request.hwaccel,
-    verticalCrop: request.verticalCrop,
-    outputPath,
-  });
+  const args = createFfmpegArguments({ sourcePath, outputPath, request });
 
   api.console.log(`FFmpeg found at ${ffmpegPath}; creating ${outputPath}`);
   postClipStatus(api.sidebar, {

@@ -5,9 +5,12 @@ Clip your favourite moments from videos without leaving IINA.
 ## Features
 
 - Choose a clip range from the IINA sidebar.
-- Export with FFmpeg beside the source video.
-- Use Apple VideoToolbox hardware acceleration.
-- Create an optional centered 9:16 crop for social video.
+- Export as `.mp4` with FFmpeg beside the source video.
+- **Fast copy** (default): trims instantly without re-encoding; the start snaps to a keyframe.
+- **Re-encode**: frame-accurate export with H.264, H.265 or AV1, a quality preset, an optional
+  downscale (never enlarges), Apple VideoToolbox acceleration (H.264/H.265) and an optional
+  centered 9:16 crop.
+- Sound: keep or drop it; when kept it is always AAC, stereo or mono, 48 or 44.1 kHz.
 
 ## Requirements
 
