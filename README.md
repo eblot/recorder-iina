@@ -7,10 +7,21 @@ Clip your favourite moments from videos without leaving IINA.
 - Choose a clip range from the IINA sidebar.
 - Export as `.mp4` with FFmpeg beside the source video.
 - **Fast copy** (default): trims instantly without re-encoding; the start snaps to a keyframe.
-- **Re-encode**: frame-accurate export with H.264, H.265 or AV1, a quality preset, an optional
-  downscale (never enlarges), Apple VideoToolbox acceleration (H.264/H.265) and an optional
-  centered 9:16 crop.
-- Sound: keep or drop it; when kept it is always AAC, stereo or mono, 48 or 44.1 kHz.
+- **Re-encode**: frame-accurate export with:
+  - H.264, H.265 or AV1;
+  - five quality levels, shown with their CRF value (or VideoToolbox `q` value);
+  - an encoder speed (fast, medium, slow) for the software encoders;
+  - an optional downscale (never enlarges);
+  - Apple VideoToolbox acceleration (H.264/H.265 only);
+  - an optional centered 9:16 crop.
+- Audio channels: none, mono or stereo at 48 or 44.1 kHz, always encoded as AAC. The audio
+  options are hidden when the video has no audio track.
+- **Several exports in a row**: after a clip is created the sidebar stays open with your range and
+  settings, so you can change them and export again. Exporting the same video again replaces the
+  clip created earlier in the session. Clips are written to a hidden temporary file next to the
+  final one and moved into place only when FFmpeg succeeds, so a failed export never damages the
+  previous clip. Recorder never overwrites any other file. The session ends
+  when you close the sidebar, start a new clip from the menu, or load another video.
 
 ## Requirements
 

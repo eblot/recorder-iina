@@ -2,6 +2,7 @@ import type {
   ClipStatusPayload,
   FfmpegAvailabilityPayload,
   PluginToWebviewMessages,
+  SourceInfoPayload,
   TimePayload,
   WebviewToPluginMessages,
 } from '@recorder/contracts';
@@ -34,9 +35,16 @@ function parseAvailability(value: unknown): FfmpegAvailabilityPayload | undefine
     : undefined;
 }
 
+function parseSourceInfo(value: unknown): SourceInfoPayload | undefined {
+  return isRecord(value) && typeof value.hasAudio === 'boolean'
+    ? { hasAudio: value.hasAudio }
+    : undefined;
+}
+
 function parseClipStatus(value: unknown): ClipStatusPayload | undefined {
   if (!isRecord(value) || typeof value.status !== 'boolean') return undefined;
   if (value.message !== undefined && typeof value.message !== 'string') return undefined;
+  if (value.outputName !== undefined && typeof value.outputName !== 'string') return undefined;
   if (
     value.tone !== undefined &&
     value.tone !== 'neutral' &&
@@ -49,6 +57,7 @@ function parseClipStatus(value: unknown): ClipStatusPayload | undefined {
   return {
     status: value.status,
     ...(typeof value.message === 'string' ? { message: value.message } : {}),
+    ...(typeof value.outputName === 'string' ? { outputName: value.outputName } : {}),
     ...(value.tone === 'neutral' || value.tone === 'success' || value.tone === 'error'
       ? { tone: value.tone }
       : {}),
@@ -71,6 +80,10 @@ class RecorderBridge {
     this.nativeBridge?.onMessage('is-ffmpeg-installed', (value) => {
       const payload = parseAvailability(value);
       if (payload) this.emit('is-ffmpeg-installed', payload);
+    });
+    this.nativeBridge?.onMessage('source-info', (value) => {
+      const payload = parseSourceInfo(value);
+      if (payload) this.emit('source-info', payload);
     });
     this.nativeBridge?.onMessage('ffmpeg-status-out', (value) => {
       const payload = parseClipStatus(value);
@@ -121,6 +134,9 @@ class RecorderBridge {
         }),
       );
     }
+    if (name === 'requestSourceInfo') {
+      queueMicrotask(() => this.emit('source-info', { hasAudio: true }));
+    }
     if (name === 'getEndTime') {
       queueMicrotask(() => this.emit('endTime', { time: 3_748 }));
     }
@@ -134,8 +150,9 @@ class RecorderBridge {
         () =>
           this.emit('ffmpeg-status-out', {
             status: false,
-            message: 'Clip saved in /Users/you/Movies',
+            message: 'Saved demo_clip.mp4',
             tone: 'success',
+            outputName: 'demo_clip.mp4',
           }),
         1_200,
       );

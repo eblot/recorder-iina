@@ -1,14 +1,19 @@
 import { CheckCircle, CircleNotch, Stop, WarningCircle } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
-import type {
-  AudioChannels,
-  AudioSampleRate,
-  ClipMode,
-  ClipStatusPayload,
-  FfmpegAvailabilityPayload,
-  MaxHeight,
-  VideoCodec,
-  VideoQuality,
+import {
+  VIDEO_QUALITIES,
+  qualityValue,
+  usesHardwareEncoder,
+  type AudioChannels,
+  type AudioSampleRate,
+  type ClipMode,
+  type ClipStatusPayload,
+  type EncodeSpeed,
+  type FfmpegAvailabilityPayload,
+  type MaxHeight,
+  type SourceInfoPayload,
+  type VideoCodec,
+  type VideoQuality,
 } from '@recorder/contracts';
 import { recorderBridge } from './bridge';
 import { formatTime, timestampToSeconds } from './time';
@@ -22,9 +27,16 @@ const CODEC_LABELS: Record<VideoCodec, string> = {
   av1: 'AV1',
 };
 const QUALITY_LABELS: Record<VideoQuality, string> = {
-  high: 'High quality',
+  best: 'Best',
+  high: 'High',
   balanced: 'Balanced',
-  small: 'Small file',
+  small: 'Small',
+  tiny: 'Tiny',
+};
+const SPEED_LABELS: Record<EncodeSpeed, string> = {
+  fast: 'Fast',
+  medium: 'Medium',
+  slow: 'Slow (smaller file)',
 };
 const HEIGHT_OPTIONS: { value: MaxHeight; label: string }[] = [
   { value: null, label: 'Original size' },
@@ -89,7 +101,9 @@ export function App() {
   const [maxHeight, setMaxHeight] = useState<MaxHeight>(null);
   const [hardwareAcceleration, setHardwareAcceleration] = useState(true);
   const [verticalCrop, setVerticalCrop] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [speed, setSpeed] = useState<EncodeSpeed>('medium');
+  const [sourceInfo, setSourceInfo] = useState<SourceInfoPayload>();
+  const [hasExportedClip, setHasExportedClip] = useState(false);
   const [channels, setChannels] = useState<AudioChannels>('stereo');
   const [sampleRate, setSampleRate] = useState<AudioSampleRate>(48_000);
 
@@ -99,14 +113,20 @@ export function App() {
         setStartPosition(formatTime(time));
         setEndPosition('');
         setClipStatus(undefined);
+        setHasExportedClip(false);
       }),
       recorderBridge.subscribe('endTime', ({ time }) => setEndPosition(formatTime(time))),
       recorderBridge.subscribe('is-ffmpeg-installed', setAvailability),
-      recorderBridge.subscribe('ffmpeg-status-out', setClipStatus),
+      recorderBridge.subscribe('source-info', setSourceInfo),
+      recorderBridge.subscribe('ffmpeg-status-out', (status) => {
+        setClipStatus(status);
+        if (status.outputName) setHasExportedClip(true);
+      }),
     ];
 
     recorderBridge.post('requestCurrentTime', undefined);
     recorderBridge.post('requestFfmpegCheck', undefined);
+    recorderBridge.post('requestSourceInfo', undefined);
 
     return () => {
       for (const stopListening of unsubscribe) stopListening();
@@ -118,6 +138,8 @@ export function App() {
   const endSeconds = timestampToSeconds(endPosition);
   const hasValidRange =
     startSeconds !== undefined && endSeconds !== undefined && endSeconds > startSeconds;
+  const hasAudio = sourceInfo?.hasAudio !== false;
+  const hardware = usesHardwareEncoder(codec, hardwareAcceleration);
   const canCreateClip = availability?.isInstalled === true && hasValidRange && !isProcessing;
 
   function captureEndPosition(): void {
@@ -133,16 +155,18 @@ export function App() {
       mode,
       codec,
       quality,
+      speed,
       maxHeight,
       hwaccel: hardwareAcceleration,
       verticalCrop,
-      audio: { enabled: soundEnabled, channels, sampleRate },
+      audio: { channels: hasAudio ? channels : 'none', sampleRate },
     });
   }
 
   function closeRecorder(): void {
     setEndPosition('');
     setClipStatus(undefined);
+    setHasExportedClip(false);
     recorderBridge.post('closeWindow', undefined);
   }
 
@@ -231,13 +255,29 @@ export function App() {
               />
               <SelectRow
                 label="Quality"
+                hint={hardware ? 'q: higher is better.' : 'CRF: lower is better.'}
                 value={quality}
-                options={(Object.keys(QUALITY_LABELS) as VideoQuality[]).map((value) => ({
+                options={VIDEO_QUALITIES.map((value) => ({
                   value,
-                  label: QUALITY_LABELS[value],
+                  label: `${QUALITY_LABELS[value]} (${hardware ? 'q' : 'CRF'} ${qualityValue(codec, hardware, value)})`,
                 }))}
                 disabled={isProcessing}
                 onChange={setQuality}
+              />
+              <SelectRow
+                label="Speed"
+                hint={
+                  hardware
+                    ? 'Not used by hardware encoding.'
+                    : 'Slower takes longer for a smaller file.'
+                }
+                value={speed}
+                options={(Object.keys(SPEED_LABELS) as EncodeSpeed[]).map((value) => ({
+                  value,
+                  label: SPEED_LABELS[value],
+                }))}
+                disabled={isProcessing || hardware}
+                onChange={setSpeed}
               />
               <SelectRow
                 label="Resize"
@@ -286,45 +326,32 @@ export function App() {
             </>
           ) : null}
 
-          <label className="option-row">
-            <span className="option-copy">
-              <strong>Sound</strong>
-              <small>{soundEnabled ? 'Encoded as AAC.' : 'The clip will be silent.'}</small>
-            </span>
-            <span className="switch-control">
-              <input
-                type="checkbox"
-                aria-label="Keep the sound"
-                checked={soundEnabled}
-                onChange={(event) => setSoundEnabled(event.target.checked)}
-                disabled={isProcessing}
-              />
-              <span aria-hidden="true" />
-            </span>
-          </label>
-
-          {soundEnabled ? (
+          {hasAudio ? (
             <>
               <SelectRow
-                label="Channels"
+                label="Audio channels"
+                hint={channels === 'none' ? 'The clip will be silent.' : 'Encoded as AAC.'}
                 value={channels}
                 options={[
-                  { value: 'stereo', label: 'Stereo' },
+                  { value: 'none', label: 'None' },
                   { value: 'mono', label: 'Mono' },
+                  { value: 'stereo', label: 'Stereo' },
                 ]}
                 disabled={isProcessing}
                 onChange={setChannels}
               />
-              <SelectRow
-                label="Sample rate"
-                value={sampleRate}
-                options={[
-                  { value: 48_000, label: '48 kHz' },
-                  { value: 44_100, label: '44.1 kHz' },
-                ]}
-                disabled={isProcessing}
-                onChange={setSampleRate}
-              />
+              {channels !== 'none' ? (
+                <SelectRow
+                  label="Sample rate"
+                  value={sampleRate}
+                  options={[
+                    { value: 48_000, label: '48 kHz' },
+                    { value: 44_100, label: '44.1 kHz' },
+                  ]}
+                  disabled={isProcessing}
+                  onChange={setSampleRate}
+                />
+              ) : null}
             </>
           ) : null}
         </div>
@@ -338,7 +365,7 @@ export function App() {
           disabled={!canCreateClip}
         >
           {isProcessing ? <CircleNotch className="spin" size={16} aria-hidden="true" /> : null}
-          {isProcessing ? 'Creating…' : 'Create clip'}
+          {isProcessing ? 'Creating…' : hasExportedClip ? 'Replace clip' : 'Create clip'}
         </button>
         <button
           type="button"

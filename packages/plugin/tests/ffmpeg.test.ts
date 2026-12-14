@@ -4,6 +4,10 @@ import {
   createAvailableClipOutputPath,
   createClipOutputPath,
   createFfmpegArguments,
+  createMoveArguments,
+  createTempOutputPath,
+  isSafeAbsolutePath,
+  isTempOutputPath,
   isLocalSourcePath,
   isProcessVideoClipPayload,
   isValidClipRange,
@@ -44,13 +48,13 @@ describe('clip input and output paths', () => {
   });
 
   it('places the clip beside the source file', () => {
-    expect(createClipOutputPath('/Users/example/Movies/demo.mp4', 'demo.mp4')).toBe(
+    expect(createClipOutputPath('/Users/example/Movies/demo.mp4')).toBe(
       '/Users/example/Movies/demo_clip.mp4',
     );
   });
 
   it('supports filenames without an extension', () => {
-    expect(createClipOutputPath('demo', 'demo')).toBe('demo_clip.mp4');
+    expect(createClipOutputPath('/Movies/demo')).toBe('/Movies/demo_clip.mp4');
   });
 
   it('adds a numeric suffix instead of overwriting an existing clip', () => {
@@ -60,7 +64,7 @@ describe('clip input and output paths', () => {
     ]);
 
     expect(
-      createAvailableClipOutputPath('/Users/example/Movies/demo.mp4', 'demo.mp4', (path) =>
+      createAvailableClipOutputPath('/Users/example/Movies/demo.mp4', (path) =>
         existingPaths.has(path),
       ),
     ).toBe('/Users/example/Movies/demo_clip_3.mp4');
@@ -73,10 +77,11 @@ const baseRequest: ProcessVideoClipPayload = {
   mode: 'encode',
   codec: 'h264',
   quality: 'balanced',
+  speed: 'medium',
   maxHeight: null,
   hwaccel: false,
   verticalCrop: false,
-  audio: { enabled: true, channels: 'stereo', sampleRate: 48_000 },
+  audio: { channels: 'stereo', sampleRate: 48_000 },
 };
 
 function buildArgs(overrides: Partial<ProcessVideoClipPayload> = {}): string[] {
@@ -92,13 +97,27 @@ describe('isProcessVideoClipPayload', () => {
     expect(isProcessVideoClipPayload(baseRequest)).toBe(true);
   });
 
+  it('accepts every quality level and silent audio', () => {
+    for (const quality of ['best', 'high', 'balanced', 'small', 'tiny'] as const) {
+      expect(isProcessVideoClipPayload({ ...baseRequest, quality })).toBe(true);
+    }
+    expect(
+      isProcessVideoClipPayload({
+        ...baseRequest,
+        audio: { channels: 'none', sampleRate: 48_000 },
+      }),
+    ).toBe(true);
+  });
+
   it.each([
     ['unknown codec', { codec: 'x264' }],
     ['unknown quality', { quality: 'ultra' }],
     ['unsupported height', { maxHeight: 999 }],
     ['unknown mode', { mode: 'stream' }],
-    ['bad channels', { audio: { enabled: true, channels: '5.1', sampleRate: 48_000 } }],
-    ['bad sample rate', { audio: { enabled: true, channels: 'mono', sampleRate: 8_000 } }],
+    ['bad channels', { audio: { channels: '5.1', sampleRate: 48_000 } }],
+    ['bad sample rate', { audio: { channels: 'mono', sampleRate: 8_000 } }],
+    ['unknown speed', { speed: 'ludicrous' }],
+    ['old quality name', { quality: 'ultra' }],
     ['missing audio', { audio: undefined }],
     ['reversed range', { startPos: '00:02:00' }],
   ])('rejects %s', (_name, overrides) => {
@@ -108,6 +127,120 @@ describe('isProcessVideoClipPayload', () => {
   it('rejects non-objects', () => {
     expect(isProcessVideoClipPayload(null)).toBe(false);
     expect(isProcessVideoClipPayload('clip')).toBe(false);
+  });
+});
+
+describe('isSafeAbsolutePath', () => {
+  it('accepts ordinary absolute paths, including spaces and unicode', () => {
+    expect(isSafeAbsolutePath('/Users/me/Movies/My Film (2024) – été.mp4')).toBe(true);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['root only', '/'],
+    ['relative', 'Movies/demo.mp4'],
+    ['option-like', '-rf'],
+    ['parent segment', '/Movies/../etc/passwd'],
+    ['dot segment', '/Movies/./demo.mp4'],
+    ['empty segment', '/Movies//demo.mp4'],
+    ['trailing slash', '/Movies/'],
+    ['newline', '/Movies/demo\n.mp4'],
+    ['carriage return', '/Movies/demo\r.mp4'],
+    ['NUL', '/Movies/demo\u0000.mp4'],
+    ['tab', '/Movies/de\tmo.mp4'],
+    ['escape', '/Movies/\u001b[31mdemo.mp4'],
+    ['too long', `/${'a'.repeat(2_000)}`],
+  ])('rejects %s', (_name, path) => {
+    expect(isSafeAbsolutePath(path)).toBe(false);
+  });
+});
+
+describe('createTempOutputPath', () => {
+  it('puts a hidden, unpredictable temporary file next to the final clip', () => {
+    const path = createTempOutputPath('/Movies/demo_clip.mp4', () => false);
+    expect(path).toMatch(/^\/Movies\/\.demo_clip\.partial-[0-9a-f]{16}\.mp4$/);
+    expect(isTempOutputPath(path)).toBe(true);
+  });
+
+  it('uses a different suffix each time', () => {
+    const names = new Set(
+      Array.from({ length: 20 }, () => createTempOutputPath('/Movies/demo_clip.mp4', () => false)),
+    );
+    expect(names.size).toBe(20);
+  });
+
+  it('never reuses an existing file', () => {
+    const suffixes = ['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb', 'cccccccccccccccc'];
+    const existing = new Set([
+      '/Movies/.demo_clip.partial-aaaaaaaaaaaaaaaa.mp4',
+      '/Movies/.demo_clip.partial-bbbbbbbbbbbbbbbb.mp4',
+    ]);
+    expect(
+      createTempOutputPath(
+        '/Movies/demo_clip.mp4',
+        (path) => existing.has(path),
+        () => suffixes.shift() ?? '',
+      ),
+    ).toBe('/Movies/.demo_clip.partial-cccccccccccccccc.mp4');
+  });
+});
+
+describe('isTempOutputPath', () => {
+  it("only recognises this plugin's temp files", () => {
+    expect(isTempOutputPath('/Movies/.demo_clip.partial-0123456789abcdef.mp4')).toBe(true);
+    expect(isTempOutputPath('/Movies/demo.mp4')).toBe(false);
+    expect(isTempOutputPath('/Movies/demo_clip.mp4')).toBe(false);
+    expect(isTempOutputPath('/Movies/.demo_clip.partial-XYZ.mp4')).toBe(false);
+    expect(isTempOutputPath('/Movies/.demo_clip.partial-0123456789abcdef.mp4/../x')).toBe(false);
+    expect(isTempOutputPath('/Users/me/.zshrc')).toBe(false);
+  });
+});
+
+describe('createMoveArguments', () => {
+  const temp = '/Movies/.demo_clip.partial-0123456789abcdef.mp4';
+
+  it('builds fixed arguments with -- before the paths', () => {
+    expect(createMoveArguments(temp, '/Movies/demo_clip.mp4', false)).toEqual([
+      '-n',
+      '--',
+      temp,
+      '/Movies/demo_clip.mp4',
+    ]);
+    expect(createMoveArguments(temp, '/Movies/demo_clip.mp4', true)?.[0]).toBe('-f');
+  });
+
+  it('accepts a numbered clip name', () => {
+    expect(
+      createMoveArguments(
+        '/Movies/.demo_clip_2.partial-0123456789abcdef.mp4',
+        '/Movies/demo_clip_2.mp4',
+        false,
+      ),
+    ).toBeDefined();
+  });
+
+  it.each([
+    ['source is not a temp file', '/Movies/demo.mp4', '/Movies/demo_clip.mp4'],
+    ['destination is not a clip name', temp, '/Movies/demo.mp4'],
+    ['destination is a dotfile target', temp, '/Users/me/.zshrc'],
+    ['different directories', temp, '/Elsewhere/demo_clip.mp4'],
+    ['destination traversal', temp, '/Movies/../etc/demo_clip.mp4'],
+    [
+      'temp for another clip',
+      '/Movies/.other_clip.partial-0123456789abcdef.mp4',
+      '/Movies/demo_clip.mp4',
+    ],
+    ['newline in destination', temp, '/Movies/demo\n_clip.mp4'],
+    ['relative destination', temp, 'demo_clip.mp4'],
+    ['option-like destination', temp, '-f_clip.mp4'],
+    [
+      'non-hex temp suffix',
+      '/Movies/.demo_clip.partial-ZZZZZZZZZZZZZZZZ.mp4',
+      '/Movies/demo_clip.mp4',
+    ],
+  ])('refuses when %s', (_name, tempPath, outputPath) => {
+    expect(createMoveArguments(tempPath, outputPath, false)).toBeUndefined();
+    expect(createMoveArguments(tempPath, outputPath, true)).toBeUndefined();
   });
 });
 
@@ -146,13 +279,39 @@ describe('createFfmpegArguments', () => {
     expect(buildArgs({ codec: 'h265' })).toEqual(expect.arrayContaining(['-tag:v', 'hvc1']));
   });
 
-  it('maps quality presets to different CRF values', () => {
-    const crf = (quality: ProcessVideoClipPayload['quality']): string => {
-      const args = buildArgs({ quality });
-      return args[args.indexOf('-crf') + 1] ?? '';
+  it('maps the five quality levels to strictly increasing CRF values', () => {
+    for (const codec of ['h264', 'h265', 'av1'] as const) {
+      const values = (['best', 'high', 'balanced', 'small', 'tiny'] as const).map((quality) => {
+        const args = buildArgs({ codec, quality });
+        return Number(args[args.indexOf('-crf') + 1]);
+      });
+      expect(values).toEqual([...values].sort((a, b) => a - b));
+      expect(new Set(values).size).toBe(5);
+    }
+  });
+
+  it('uses a higher VideoToolbox q value for better quality', () => {
+    const q = (quality: ProcessVideoClipPayload['quality']): number => {
+      const args = buildArgs({ hwaccel: true, quality });
+      return Number(args[args.indexOf('-q:v') + 1]);
     };
-    expect(Number(crf('high'))).toBeLessThan(Number(crf('balanced')));
-    expect(Number(crf('balanced'))).toBeLessThan(Number(crf('small')));
+    expect(q('best')).toBeGreaterThan(q('balanced'));
+    expect(q('balanced')).toBeGreaterThan(q('tiny'));
+  });
+
+  it('maps the speed setting to encoder presets and ignores it for hardware', () => {
+    const preset = (args: string[]): string | undefined => args[args.indexOf('-preset') + 1];
+    expect(preset(buildArgs({ speed: 'fast' }))).toBe('fast');
+    expect(preset(buildArgs({ speed: 'slow' }))).toBe('slow');
+    expect(preset(buildArgs({ codec: 'h265', speed: 'slow' }))).toBe('slow');
+    expect(preset(buildArgs({ codec: 'av1', speed: 'fast' }))).toBe('10');
+    expect(preset(buildArgs({ codec: 'av1', speed: 'slow' }))).toBe('6');
+    expect(buildArgs({ hwaccel: true, speed: 'slow' })).not.toContain('-preset');
+  });
+
+  it('never lets ffmpeg overwrite its output', () => {
+    expect(buildArgs().slice(0, 2)).toEqual(['-nostdin', '-n']);
+    expect(buildArgs()).not.toContain('-y');
   });
 
   it('only downscales, and crops before scaling', () => {
@@ -172,13 +331,13 @@ describe('createFfmpegArguments', () => {
 
     const mono = buildArgs({
       mode: 'copy',
-      audio: { enabled: true, channels: 'mono', sampleRate: 44_100 },
+      audio: { channels: 'mono', sampleRate: 44_100 },
     });
     expect(mono).toEqual(expect.arrayContaining(['-c:a', 'aac', '-ac', '1', '-ar', '44100']));
   });
 
-  it('drops audio entirely when sound is off', () => {
-    const args = buildArgs({ audio: { enabled: false, channels: 'stereo', sampleRate: 48_000 } });
+  it('drops audio entirely when the channel count is none', () => {
+    const args = buildArgs({ audio: { channels: 'none', sampleRate: 48_000 } });
     expect(args).toContain('-an');
     expect(args).not.toContain('-c:a');
     expect(args).not.toContain('0:a:0?');
