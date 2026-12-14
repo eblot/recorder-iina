@@ -31,6 +31,8 @@ describe('clip input and output paths', () => {
   it('accepts local files and rejects remote media URLs', () => {
     expect(isLocalSourcePath('/Users/example/Movies/demo.mp4')).toBe(true);
     expect(isLocalSourcePath('https://example.com/demo.mp4')).toBe(false);
+    expect(isLocalSourcePath('-f')).toBe(false);
+    expect(isLocalSourcePath('relative/demo.mp4')).toBe(false);
   });
 
   it('requires the end timestamp to follow the start timestamp', () => {
@@ -79,6 +81,10 @@ describe('createFfmpegArguments', () => {
         verticalCrop: false,
       }),
     ).toEqual([
+      '-nostdin',
+      '-n',
+      '-protocol_whitelist',
+      'file',
       '-i',
       '/Movies/demo.mp4',
       '-ss',
@@ -104,7 +110,16 @@ describe('createFfmpegArguments', () => {
       verticalCrop: true,
     });
 
-    expect(args.slice(0, 4)).toEqual(['-hwaccel', 'videotoolbox', '-i', '/Movies/demo.mp4']);
+    expect(args.slice(0, 8)).toEqual([
+      '-nostdin',
+      '-n',
+      '-hwaccel',
+      'videotoolbox',
+      '-protocol_whitelist',
+      'file',
+      '-i',
+      '/Movies/demo.mp4',
+    ]);
     expect(args).toContain('crop=w=ih*(9/16):h=ih:x=(iw-ow)/2:y=0,format=yuv420p');
     expect(args).toContain('h264_videotoolbox');
     expect(args).not.toContain('libx264');

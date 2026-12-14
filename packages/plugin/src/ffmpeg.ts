@@ -20,7 +20,7 @@ export function resolveFfmpegPath(
 }
 
 export function isLocalSourcePath(sourcePath: string): boolean {
-  return sourcePath.length > 0 && !sourcePath.includes('://');
+  return sourcePath.startsWith('/') && !sourcePath.includes('://');
 }
 
 export function timestampToSeconds(timestamp: string): number | undefined {
@@ -63,13 +63,14 @@ export function createAvailableClipOutputPath(
 }
 
 export function createFfmpegArguments(options: FfmpegArgumentsOptions): string[] {
-  const args: string[] = [];
+  // Never read stdin, never overwrite, and only let ffmpeg open plain local files as input.
+  const args: string[] = ['-nostdin', '-n'];
 
   if (options.hardwareAcceleration) {
     args.push('-hwaccel', 'videotoolbox');
   }
 
-  args.push('-i', options.sourcePath, '-ss', options.startPosition, '-to', options.endPosition);
+  args.push('-protocol_whitelist', 'file', '-i', options.sourcePath, '-ss', options.startPosition, '-to', options.endPosition);
 
   if (options.verticalCrop) {
     args.push('-vf', 'crop=w=ih*(9/16):h=ih:x=(iw-ow)/2:y=0,format=yuv420p');

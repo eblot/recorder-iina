@@ -8,7 +8,7 @@
     return candidates.find((candidate) => candidate.length > 0 && fileInPath(candidate));
   }
   function isLocalSourcePath(sourcePath) {
-    return sourcePath.length > 0 && !sourcePath.includes("://");
+    return sourcePath.startsWith("/") && !sourcePath.includes("://");
   }
   function timestampToSeconds(timestamp) {
     const match = /^(\d+):([0-5]\d):([0-5]\d)$/.exec(timestamp);
@@ -39,11 +39,11 @@
     return `${stem}_${index}.mov`;
   }
   function createFfmpegArguments(options) {
-    const args = [];
+    const args = ["-nostdin", "-n"];
     if (options.hardwareAcceleration) {
       args.push("-hwaccel", "videotoolbox");
     }
-    args.push("-i", options.sourcePath, "-ss", options.startPosition, "-to", options.endPosition);
+    args.push("-protocol_whitelist", "file", "-i", options.sourcePath, "-ss", options.startPosition, "-to", options.endPosition);
     if (options.verticalCrop) {
       args.push("-vf", "crop=w=ih*(9/16):h=ih:x=(iw-ow)/2:y=0,format=yuv420p");
     }
