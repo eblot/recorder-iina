@@ -73,6 +73,10 @@ class RecorderBridge {
       const payload = parseTimePayload(value);
       if (payload) this.emit('currentTime', payload);
     });
+    this.nativeBridge?.onMessage('startTime', (value) => {
+      const payload = parseTimePayload(value);
+      if (payload) this.emit('startTime', payload);
+    });
     this.nativeBridge?.onMessage('endTime', (value) => {
       const payload = parseTimePayload(value);
       if (payload) this.emit('endTime', payload);
@@ -136,6 +140,9 @@ class RecorderBridge {
     }
     if (name === 'requestSourceInfo') {
       queueMicrotask(() => this.emit('source-info', { hasAudio: true }));
+    }
+    if (name === 'getStartTime') {
+      queueMicrotask(() => this.emit('startTime', { time: 3_725 }));
     }
     if (name === 'getEndTime') {
       queueMicrotask(() => this.emit('endTime', { time: 3_748 }));

@@ -1,4 +1,4 @@
-import { CheckCircle, CircleNotch, Stop, WarningCircle } from '@phosphor-icons/react';
+import { CheckCircle, CircleNotch, Play, Stop, WarningCircle } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import {
   VIDEO_QUALITIES,
@@ -16,6 +16,7 @@ import {
   type VideoQuality,
 } from '@recorder/contracts';
 import { recorderBridge } from './bridge';
+import { TimeField } from './TimeField';
 import { formatTime, timestampToSeconds } from './time';
 import './recorder.css';
 
@@ -115,6 +116,10 @@ export function App() {
         setClipStatus(undefined);
         setHasExportedClip(false);
       }),
+      recorderBridge.subscribe('startTime', ({ time }) => {
+        setStartPosition(formatTime(time));
+        setClipStatus(undefined);
+      }),
       recorderBridge.subscribe('endTime', ({ time }) => setEndPosition(formatTime(time))),
       recorderBridge.subscribe('is-ffmpeg-installed', setAvailability),
       recorderBridge.subscribe('source-info', setSourceInfo),
@@ -140,7 +145,14 @@ export function App() {
     startSeconds !== undefined && endSeconds !== undefined && endSeconds > startSeconds;
   const hasAudio = sourceInfo?.hasAudio !== false;
   const hardware = usesHardwareEncoder(codec, hardwareAcceleration);
+  const rangeIsReversed =
+    startSeconds !== undefined && endSeconds !== undefined && endSeconds <= startSeconds;
   const canCreateClip = availability?.isInstalled === true && hasValidRange && !isProcessing;
+
+  function captureStartPosition(): void {
+    setClipStatus(undefined);
+    recorderBridge.post('getStartTime', undefined);
+  }
 
   function captureEndPosition(): void {
     setClipStatus(undefined);
@@ -185,30 +197,40 @@ export function App() {
         </div>
 
         <div className="time-grid">
-          <div className="time-field">
-            <span>Start position</span>
-            <strong>{availability?.isInstalled === false ? EMPTY_TIME : startPosition}</strong>
-          </div>
-          <div className="time-field time-field--action">
-            <span>End position</span>
-            <strong>
-              {availability?.isInstalled === false ? EMPTY_TIME : endPosition || '—:—:—'}
-            </strong>
-            <button
-              type="button"
-              className="stop-button"
-              onClick={captureEndPosition}
-              disabled={!availability?.isInstalled || isProcessing}
-              aria-label="Use the current playback time as the clip end"
-              title="Set clip end"
-            >
-              <Stop size={14} weight="fill" aria-hidden="true" />
-            </button>
-          </div>
+          <TimeField
+            label="Start position"
+            value={startPosition}
+            disabled={!availability?.isInstalled || isProcessing}
+            captureLabel="Use the current playback time as the clip start"
+            captureTitle="Set clip start"
+            captureIcon={<Play size={14} weight="fill" aria-hidden="true" />}
+            captureClassName="mark-button mark-button--start"
+            onCapture={captureStartPosition}
+            onCommit={(seconds) => {
+              setStartPosition(formatTime(seconds));
+              setClipStatus(undefined);
+            }}
+          />
+          <TimeField
+            label="End position"
+            value={endPosition}
+            disabled={!availability?.isInstalled || isProcessing}
+            captureLabel="Use the current playback time as the clip end"
+            captureTitle="Set clip end"
+            captureIcon={<Stop size={14} weight="fill" aria-hidden="true" />}
+            captureClassName="mark-button mark-button--end"
+            onCapture={captureEndPosition}
+            onCommit={(seconds) => {
+              setEndPosition(formatTime(seconds));
+              setClipStatus(undefined);
+            }}
+          />
         </div>
 
-        <p className="range-help">
-          Setting the end position pauses playback so you can confirm the cut.
+        <p className={`range-help${rangeIsReversed ? ' range-help--error' : ''}`}>
+          {rangeIsReversed
+            ? 'The end must come after the start.'
+            : 'Seek in the video and use the buttons, or type a time such as 1:30 or 0:01:30.'}
         </p>
 
         <div className="toggle-list" aria-label="Export options">

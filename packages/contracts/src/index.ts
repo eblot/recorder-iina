@@ -83,6 +83,7 @@ export interface ProcessVideoClipPayload {
 
 export interface PluginToWebviewMessages {
   currentTime: TimePayload;
+  startTime: TimePayload;
   endTime: TimePayload;
   'is-ffmpeg-installed': FfmpegAvailabilityPayload;
   'ffmpeg-status-out': ClipStatusPayload;
@@ -90,12 +91,28 @@ export interface PluginToWebviewMessages {
 }
 
 export interface WebviewToPluginMessages {
+  getStartTime: undefined;
   getEndTime: undefined;
   processVideoClip: ProcessVideoClipPayload;
   closeWindow: undefined;
   requestCurrentTime: undefined;
   requestFfmpegCheck: undefined;
   requestSourceInfo: undefined;
+}
+
+/**
+ * Parses a time typed by the user into whole seconds: `90`, `1:30` and `0:01:30` all mean the
+ * same moment. Every component after the first must be below 60. Returns undefined otherwise.
+ */
+export function parseTimeInput(text: string): number | undefined {
+  const parts = text.trim().split(':');
+  if (parts.length > 3) return undefined;
+  const valid = parts.every((part, index) => (index === 0 ? /^\d{1,6}$/ : /^\d{1,2}$/).test(part));
+  if (!valid) return undefined;
+
+  const numbers = parts.map(Number);
+  if (numbers.slice(1).some((value) => value > 59)) return undefined;
+  return numbers.reduce((total, value) => total * 60 + value, 0);
 }
 
 export type MessageName<TMessages> = Extract<keyof TMessages, string>;

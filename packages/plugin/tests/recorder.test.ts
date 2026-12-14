@@ -95,6 +95,7 @@ describe('setupRecorder', () => {
     expect(recorder.loadFile).toHaveBeenCalledOnce();
     expect(recorder.loadFile).toHaveBeenCalledWith('dist/ui/window/index.html');
     expect(recorder.getSidebarMessageNames()).toEqual([
+      'getStartTime',
       'getEndTime',
       'processVideoClip',
       'closeWindow',
@@ -155,6 +156,10 @@ describe('clip sessions', () => {
     mvLeavesSource?: boolean;
     /** What mpv reports as `filename`; defaults to the source's real base name. */
     filename?: string;
+    /** Length of the video in seconds as reported by mpv (0 = unknown). */
+    duration?: number;
+    /** Current playback position as reported by mpv. */
+    position?: number;
   }
 
   function createClipApi(options: ClipApiOptions = {}) {
@@ -204,7 +209,9 @@ describe('clip sessions', () => {
         }),
       },
       mpv: {
-        getNumber: vi.fn(() => 0),
+        getNumber: vi.fn((name: string) =>
+          name === 'duration' ? (options.duration ?? 0) : (options.position ?? 0),
+        ),
         getString: vi.fn((name: string) =>
           name === 'path' ? source : (options.filename ?? source.split('/').pop() ?? ''),
         ),
@@ -219,9 +226,11 @@ describe('clip sessions', () => {
     setupRecorder(api);
     fileLoaded?.(); // the session state is module-level: start every test from a clean one
 
+    const pause = (api as unknown as { core: { pause: () => void } }).core.pause;
     const ffmpegCalls = () => exec.mock.calls.filter(([file]) => file !== '/bin/mv');
     const mvCalls = () => exec.mock.calls.filter(([file]) => file === '/bin/mv');
     return {
+      pause,
       postMessage,
       deleteFile,
       existing,
@@ -402,5 +411,38 @@ describe('clip sessions', () => {
     await clip.flush();
 
     expect(clip.mvOf(0)?.at(-1)).toBe('/Movies/demo_clip.mp4');
+  });
+
+  it('captures the start and end from the playhead without pausing playback', () => {
+    const clip = createClipApi({ position: 42 });
+
+    clip.send('getStartTime');
+    clip.send('getEndTime');
+
+    expect(clip.postMessage).toHaveBeenCalledWith('startTime', { time: 42 });
+    expect(clip.postMessage).toHaveBeenCalledWith('endTime', { time: 42 });
+    expect(clip.pause).not.toHaveBeenCalled();
+  });
+
+  it('refuses a clip that starts after the end of the video', async () => {
+    const clip = createClipApi({ duration: 10 });
+
+    clip.send('processVideoClip', { ...request, startPos: '00:00:20', endPos: '00:00:30' });
+    await clip.flush();
+
+    expect(clip.ffmpegCalls()).toHaveLength(0);
+    expect(clip.postMessage).toHaveBeenLastCalledWith(
+      'ffmpeg-status-out',
+      expect.objectContaining({ status: false, tone: 'error' }),
+    );
+  });
+
+  it('allows an end past the end of the video, ffmpeg just stops there', async () => {
+    const clip = createClipApi({ duration: 10 });
+
+    clip.send('processVideoClip', { ...request, startPos: '00:00:05', endPos: '00:00:30' });
+    await clip.flush();
+
+    expect(clip.ffmpegCalls()).toHaveLength(1);
   });
 });

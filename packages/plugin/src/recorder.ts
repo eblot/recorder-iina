@@ -9,6 +9,7 @@ import {
   createMoveArguments,
   createTempOutputPath,
   isTempOutputPath,
+  timestampToSeconds,
   isLocalSourcePath,
   isProcessVideoClipPayload,
   resolveFfmpegPath,
@@ -133,6 +134,19 @@ async function processVideoClip(
     return;
   }
 
+  // The sidebar lets the user type any time, so make sure the clip starts inside the video.
+  const duration = api.mpv.getNumber('duration');
+  if (
+    Number.isFinite(duration) &&
+    duration > 0 &&
+    (timestampToSeconds(request.startPos) ?? 0) >= duration
+  ) {
+    const message = 'The clip starts after the end of the video.';
+    postClipStatus(api.sidebar, { status: false, message, tone: 'error' });
+    displayOverlay(api, message, 'error');
+    return;
+  }
+
   // Re-exporting the same video replaces the clip made earlier in this session.
   const replacing = clipSession !== undefined && clipSession.sourcePath === sourcePath;
   const outputPath =
@@ -197,9 +211,12 @@ async function processVideoClip(
 }
 
 function registerSidebarMessages(api: IINA.IINAGlobal): void {
+  api.sidebar.onMessage('getStartTime', () => {
+    postToSidebar(api.sidebar, 'startTime', { time: api.mpv.getNumber('time-pos') });
+  });
+
   api.sidebar.onMessage('getEndTime', () => {
     postToSidebar(api.sidebar, 'endTime', { time: api.mpv.getNumber('time-pos') });
-    api.core.pause();
   });
 
   api.sidebar.onMessage('processVideoClip', (payload: unknown) => {

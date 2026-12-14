@@ -262,6 +262,13 @@
       displayOverlay(api, message, "error");
       return;
     }
+    const duration = api.mpv.getNumber("duration");
+    if (Number.isFinite(duration) && duration > 0 && (timestampToSeconds(request.startPos) ?? 0) >= duration) {
+      const message = "The clip starts after the end of the video.";
+      postClipStatus(api.sidebar, { status: false, message, tone: "error" });
+      displayOverlay(api, message, "error");
+      return;
+    }
     const replacing = clipSession !== void 0 && clipSession.sourcePath === sourcePath;
     const outputPath = clipSession !== void 0 && replacing ? clipSession.outputPath : createAvailableClipOutputPath(sourcePath, (path) => api.utils.fileInPath(path));
     const exists = (path) => api.utils.fileInPath(path);
@@ -314,9 +321,11 @@
     }
   }
   function registerSidebarMessages(api) {
+    api.sidebar.onMessage("getStartTime", () => {
+      postToSidebar(api.sidebar, "startTime", { time: api.mpv.getNumber("time-pos") });
+    });
     api.sidebar.onMessage("getEndTime", () => {
       postToSidebar(api.sidebar, "endTime", { time: api.mpv.getNumber("time-pos") });
-      api.core.pause();
     });
     api.sidebar.onMessage("processVideoClip", (payload) => {
       if (!isProcessVideoClipPayload(payload)) {

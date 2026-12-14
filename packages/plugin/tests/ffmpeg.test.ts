@@ -1,4 +1,4 @@
-import type { ProcessVideoClipPayload } from '@recorder/contracts';
+import { parseTimeInput, type ProcessVideoClipPayload } from '@recorder/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createAvailableClipOutputPath,
@@ -341,5 +341,38 @@ describe('createFfmpegArguments', () => {
     expect(args).toContain('-an');
     expect(args).not.toContain('-c:a');
     expect(args).not.toContain('0:a:0?');
+  });
+});
+
+describe('parseTimeInput', () => {
+  it.each([
+    ['90', 90],
+    ['1:30', 90],
+    ['0:01:30', 90],
+    ['00:01:30', 90],
+    ['1:02:03', 3_723],
+    ['  0:05  ', 5],
+    ['0', 0],
+    ['125:00', 7_500],
+  ])('reads %s as %i seconds', (text, seconds) => {
+    expect(parseTimeInput(text)).toBe(seconds);
+  });
+
+  it.each([
+    [''],
+    ['abc'],
+    ['1:60'],
+    ['1:2:60'],
+    ['1:2:3:4'],
+    ['-5'],
+    ['1.5'],
+    ['1:'],
+    [':30'],
+    ['1:030'],
+    ['9999999'],
+    ['0x10'],
+    ['1e3'],
+  ])('rejects "%s"', (text) => {
+    expect(parseTimeInput(text)).toBeUndefined();
   });
 });

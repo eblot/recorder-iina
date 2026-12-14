@@ -127,7 +127,7 @@ input:focus-visible + span {
   border-left: 1px solid var(--line-soft);
 }
 
-.time-field > span {
+.time-field label > span {
   display: block;
   margin-bottom: 5px;
   color: var(--faint);
@@ -137,7 +137,8 @@ input:focus-visible + span {
   text-transform: uppercase;
 }
 
-.time-field strong {
+.time-field strong,
+.time-input {
   display: block;
   overflow: hidden;
   color: var(--ink);
@@ -154,7 +155,7 @@ input:focus-visible + span {
   padding-right: 35px;
 }
 
-.stop-button {
+.mark-button {
   position: absolute;
   top: 50%;
   right: 0;
@@ -163,10 +164,10 @@ input:focus-visible + span {
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 1px solid rgba(255, 145, 137, 0.42);
+  border: 1px solid var(--mark-border);
   border-radius: 50%;
   cursor: pointer;
-  color: var(--danger);
+  color: var(--mark);
   background: transparent;
   transform: translateY(-50%);
   transition:
@@ -174,14 +175,56 @@ input:focus-visible + span {
     background 140ms ease;
 }
 
-.stop-button:hover:not(:disabled) {
-  color: var(--onyx-deep);
-  background: var(--danger);
+.mark-button--start {
+  --mark: var(--success);
+  --mark-border: rgba(117, 221, 160, 0.42);
 }
 
-.stop-button:disabled {
+.mark-button--end {
+  --mark: var(--danger);
+  --mark-border: rgba(255, 145, 137, 0.42);
+}
+
+.mark-button:hover:not(:disabled) {
+  color: var(--onyx-deep);
+  background: var(--mark);
+}
+
+.mark-button:disabled {
   cursor: default;
   opacity: 0.28;
+}
+
+.time-field label {
+  display: block;
+}
+
+.time-input {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
+}
+
+.time-input::placeholder {
+  color: var(--faint);
+}
+
+.time-input:hover:not(:disabled),
+.time-input:focus {
+  border-bottom-color: var(--line);
+}
+
+.time-input[aria-invalid='true'] {
+  color: var(--danger);
+  border-bottom-color: var(--danger);
+}
+
+.time-input:disabled {
+  opacity: 0.45;
 }
 
 .range-help {
@@ -189,6 +232,10 @@ input:focus-visible + span {
   color: var(--faint);
   font-size: 9px;
   line-height: 1.45;
+}
+
+.range-help.range-help--error {
+  color: var(--danger);
 }
 
 .toggle-list {
