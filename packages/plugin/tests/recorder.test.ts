@@ -32,7 +32,7 @@ function createApi(windowLoaded: boolean) {
     menu: {
       item: vi.fn((_title: string, action: MenuAction) => {
         menuAction = action;
-        return { title: 'Start Clipping' };
+        return { title: 'Create Clip' };
       }),
       addItem: addMenuItem,
     },

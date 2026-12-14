@@ -40,7 +40,7 @@ Requires IINA 1.4.0 or later and FFmpeg.
 2. Choose **Install from GitHub** and enter:
    `https://github.com/5thDimensionalVader/recorder-iina`
 3. Enable **Recorder**.
-4. Open a local video, then choose Plugins → **Start Clipping** or press <kbd>⌥⇧R</kbd>.
+4. Open a local video, then choose Plugins → **Create Clip** or press <kbd>⌥⇧R</kbd>.
 
 Recorder detects Homebrew installations of FFmpeg automatically. If FFmpeg is installed somewhere
 else, open IINA → Settings → Plugins → Recorder → Preferences and enter the full path to the binary.

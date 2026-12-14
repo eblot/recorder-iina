@@ -346,7 +346,7 @@
       sidebarLoaded = true;
     };
     const startRecorderMenuItem = api.menu.item(
-      "Start Clipping",
+      "Create Clip",
       () => {
         if (!api.core.window.loaded) return;
         loadSidebar();

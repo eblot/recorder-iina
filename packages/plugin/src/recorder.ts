@@ -233,7 +233,7 @@ export function setupRecorder(api: IINA.IINAGlobal): void {
   };
 
   const startRecorderMenuItem = api.menu.item(
-    'Start Clipping',
+    'Create Clip',
     () => {
       if (!api.core.window.loaded) return;
       loadSidebar();
