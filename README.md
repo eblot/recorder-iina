@@ -9,6 +9,10 @@ upstream releases.
 > the repository owner. The owner directed the work and tested the result in IINA, but has not
 > written the code themselves. Review it before relying on it.
 
+<p align="center">
+  <img src="recorder.png" alt="The Recorder sidebar in IINA, showing the clip range and export options" width="356">
+</p>
+
 ## What this fork changes
 
 ### Smaller permissions
