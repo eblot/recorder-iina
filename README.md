@@ -9,11 +9,26 @@ upstream releases.
 > the repository owner. The owner directed the work and tested the result in IINA, but has not
 > written the code themselves. Review it before relying on it.
 
+## What this fork changes
+
+### The sidebar
+
+Choose **Plugins → Create Clip** (<kbd>⌥⇧R</kbd>) to open the Recorder sidebar in IINA. From top to
+bottom it shows:
+
+- the clip range, with the start and end positions, the buttons that capture the current playback
+  position, and fields you can type a time into;
+- the export mode (Fast copy or Re-encode);
+- the re-encode options: video codec, quality, encoder speed, resize, hardware acceleration and
+  vertical crop;
+- the audio options (channels and sample rate), hidden when the video has no audio;
+- the **Create clip** and **Close** buttons.
+
 <p align="center">
   <img src="recorder.png" alt="The Recorder sidebar in IINA, showing the clip range and export options" width="356">
+  <br>
+  <em>The Recorder sidebar in IINA, in Re-encode mode with an end point not yet set.</em>
 </p>
-
-## What this fork changes
 
 ### Smaller permissions
 
